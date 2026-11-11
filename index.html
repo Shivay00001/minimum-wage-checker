@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Minimum Wage Checker — VisionQuantech</title>
+<style>
+body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;max-width:900px;margin:0 auto;padding:24px 16px;color:#111;line-height:1.5}
+h1{font-size:26px;margin:0 0 4px}h2{font-size:20px;margin-top:28px}
+p.sub{color:#555;margin:0 0 20px}
+label{display:block;font-weight:600;margin:14px 0 4px}
+input[type=text],input[type=number],input[type=date],textarea,select{width:100%;padding:9px 10px;border:1px solid #bbb;border-radius:6px;font:inherit;box-sizing:border-box}
+textarea{min-height:64px}small{color:#666;font-weight:400}
+button{padding:10px 18px;border:0;border-radius:6px;background:#111;color:#fff;font:inherit;cursor:pointer;margin:12px 8px 0 0}
+button.secondary{background:#eee;color:#111}
+#status{color:#555;margin-top:10px}
+.card{border:1px solid #ddd;border-radius:8px;padding:14px 16px;margin:14px 0}
+.err{color:#b00020;white-space:pre-wrap}.note{color:#555;font-size:14px}
+.saved{border-top:1px solid #ddd;margin-top:24px;padding-top:8px}
+.saved li{margin:6px 0}
+label.inline{display:inline-block;font-weight:400;margin:6px 14px 6px 0}
+table{border-collapse:collapse;width:100%;margin:10px 0;font-size:14px}td,th{border:1px solid #ddd;padding:6px 8px;text-align:left}th{background:#f5f5f5}
+</style>
+</head>
+<body>
+<h1>Minimum Wage Checker</h1>
+<p class="sub">Compares monthly pay with the verified notified minimum wage for the state, zone and skill. Only rates checked against the official notification they cite are in the table — any other state / zone / skill returns <b>“rate not verified”</b>, never a guessed number. <b>Checker only — verify the current notification before acting.</b></p>
+<form id="f" onsubmit="calc();return false;">
+<label>State * <select data-f="state">
+<option value="maharashtra">Maharashtra (verified)</option>
+<option value="delhi">Delhi — NCT (verified)</option>
+<option value="karnataka">Karnataka (verified)</option>
+<option value="uttar_pradesh">Uttar Pradesh (verified)</option>
+<option value="central_sphere">Central sphere (verified, central employments only)</option>
+<option value="goa">Goa (not verified)</option>
+<option value="gujarat">Gujarat (not verified)</option>
+<option value="haryana">Haryana (not verified)</option>
+<option value="tamil_nadu">Tamil Nadu (not verified)</option>
+<option value="telangana">Telangana (not verified)</option>
+<option value="west_bengal">West Bengal (not verified)</option>
+<option value="bihar">Bihar (not verified)</option>
+<option value="rajasthan">Rajasthan (not verified)</option>
+<option value="madhya_pradesh">Madhya Pradesh (not verified)</option>
+</select></label>
+<label>Zone * <small>Maharashtra: zone_i / zone_ii / zone_iii · Delhi: all · Karnataka: zone_1 / zone_2 / zone_3 · UP: category_i / category_iii · Central sphere: area_a / area_b / area_c</small> <input type="text" data-f="zone" placeholder="zone_i" value="zone_i"></label>
+<label>Skill * <select data-f="skill"><option value="unskilled">Unskilled</option><option value="semi_skilled">Semi-skilled</option><option value="skilled">Skilled</option></select></label>
+<label>Monthly pay actually paid (Rs) * <input type="number" min="0" step="any" data-f="monthly_pay" placeholder="14000"></label>
+<button type="submit">Check</button>
+<button type="button" class="secondary" id="savebtn" style="display:none" onclick="save()">Save result</button>
+</form>
+<p id="status"></p>
+<div id="out"></div>
+<div class="saved"><h2>Saved results</h2><ul id="saved"></ul></div>
+<script>
+function render(r){
+  let h='<div class="card"><h2>'+esc(r.title)+'</h2><p><b>Status:</b> '+esc(r.status)+'</p><p>'+esc(r.verdict)+'</p>';
+  if(r.minimum_monthly!==null){
+    h+='<p>Verified minimum: <b>Rs '+r.minimum_monthly.toLocaleString('en-IN',{minimumFractionDigits:2})+'/month</b> (Rs '+r.minimum_daily.toLocaleString('en-IN',{minimumFractionDigits:2})+'/day)<br>Pay entered: Rs '+r.inputs.monthly_pay.toLocaleString('en-IN',{minimumFractionDigits:2})+'/month<br>Shortfall: Rs '+r.shortfall.toLocaleString('en-IN',{minimumFractionDigits:2})+'/month<br>Effective: '+esc(r.effective)+'<br>Source: '+esc(r.source)+'</p>';
+  }
+  h+='<h2>Verified rates table</h2><table><tr><th>State</th><th>Zone</th><th>Skill</th><th>Rs/month</th><th>Effective</th></tr>'
+    +r.verified_rates.map(x=>'<tr><td>'+esc(x.state)+'</td><td>'+esc(x.zone)+'</td><td>'+esc(x.skill)+'</td><td>'+x.monthly.toLocaleString('en-IN',{minimumFractionDigits:2})+'</td><td>'+esc(x.effective)+'</td></tr>').join('')+'</table>'
+    +'<p class="note">'+r.footnotes.map(esc).join('<br>')+'</p></div>';
+  return h;
+}
+async function calc(){
+  const body={};
+  document.querySelectorAll('[data-f]').forEach(el=>{
+    if(el.type==='checkbox'){body[el.dataset.f]=el.checked;}
+    else if(el.type==='number'){body[el.dataset.f]=el.value===''?'':Number(el.value);}
+    else{body[el.dataset.f]=el.value;}
+  });
+  const r=await fetch('/api/calc',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const j=await r.json();
+  const out=document.getElementById('out');
+  if(!r.ok){out.innerHTML='<p class="err">'+esc(j.error||'error')+'</p>';return;}
+  window._last=j.result;
+  out.innerHTML=render(j.result);
+  document.getElementById('savebtn').style.display='';
+}
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+async function save(){
+  const r=await fetch('/api/save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({result:window._last})});
+  const j=await r.json();
+  document.getElementById('status').textContent=r.ok?('Saved — id '+j.id):('Save failed: '+(j.error||'error'));
+  list();
+}
+async function list(){
+  const r=await fetch('/api/items');const j=await r.json();
+  document.getElementById('saved').innerHTML=j.items.map(e=>'<li>'+esc(e.title)+' <button onclick="delid(\''+e.id+'\')">Delete</button> <a href="/api/export/'+e.id+'?fmt=md">md</a> <a href="/api/export/'+e.id+'?fmt=txt">txt</a> <a href="/api/export/'+e.id+'?fmt=json">json</a></li>').join('')||'<li>No saved results yet.</li>';
+}
+async function delid(id){
+  await fetch('/api/delete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id})});
+  list();
+}
+list();
+</script>
+</body>
+</html>
