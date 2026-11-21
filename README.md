@@ -1,5 +1,7 @@
 # Minimum Wage Checker
 
+Built by [VisionQuantech](https://visionquantech.com) — AI agents, apps & tools for small businesses.
+
 Compares monthly pay with the verified notified minimum wage for the state, zone and skill. Only rates checked against the official notification they cite are in the table — any other state / zone / skill returns "rate not verified — check official notification", never a guessed number. **Checker only — verify the current notification before acting.**
 
 ## Run
